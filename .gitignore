@@ -1,0 +1,13 @@
+# Personal voice recordings & notes — NEVER upload to public GitHub!
+recordings/
+*.wav
+*.webm
+*.m4a
+*.mp3
+
+# Python cache & environment
+__pycache__/
+*.py[cod]
+.env
+.DS_Store
+Thumbs.db

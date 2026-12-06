@@ -1,0 +1,18 @@
+{
+  "name": "OPIc Combo Studio — 실전 콤보 & 녹음 스튜디오",
+  "short_name": "OPIc Combo",
+  "description": "오픽 슬롯 기반 랜덤 콤보 출제, 실전 에바 모드, 녹음 자동 저장 및 약점 복습 앱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

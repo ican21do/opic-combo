@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OPIc Combo" />
+  <title>OPIc Combo Studio — 실전 슬롯 콤보 & 녹음 아카이빙</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand-wrap">
+        <img src="./icon.svg" alt="OPIc Combo Icon" class="brand-logo" />
+        <div>
+          <div class="brand-row">
+            <h1>OPIc Combo Studio</h1>
+            <span class="level-pill">IH · AL 난이도 5-6</span>
+          </div>
+          <p class="brand-sub">슬롯 기반 기출 콤보 출제 · 실전 에바 부스 · 자동 녹음 보관함</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="storage-status-chip" id="storageStatusChip" title="현재 녹음 저장 모드">
+          <span class="status-dot" id="storageStatusDot"></span>
+          <span id="storageStatusLabel">저장소 연결 확인 중...</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="openPcFolderBtn" title="윈도우 탐색기로 녹음 폴더 바로 열기">
+          📂 저장 폴더 열기
+        </button>
+        <div class="mini-stats">
+          <div class="mini-stat">
+            <span class="mini-stat-lbl">누적 녹음</span>
+            <strong id="hdrTotalRecs">0</strong>
+          </div>
+          <div class="mini-stat danger">
+            <span class="mini-stat-lbl">🔴 약점</span>
+            <strong id="hdrRedCount">0</strong>
+          </div>
+          <div class="mini-stat accent">
+            <span class="mini-stat-lbl">오늘 연습</span>
+            <strong id="hdrTodayCount">0</strong>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Primary Navigation Tabs (Desktop Top / Mobile Sticky Bottom) -->
+    <nav class="main-tabs" id="mainNavTabs" aria-label="주요 메뉴">
+      <button type="button" class="nav-tab active" data-tab="boothView">
+        <span class="nav-icon">🎙️</span>
+        <span class="nav-text">실전 부스</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="archiveView">
+        <span class="nav-icon">🗂️</span>
+        <span class="nav-text">녹음 보관함</span>
+        <span class="nav-badge" id="archiveBadge">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="bankView">
+        <span class="nav-icon">📋</span>
+        <span class="nav-text">서베이 · 기출 DB</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="mobileView">
+        <span class="nav-icon">📱</span>
+        <span class="nav-text">모바일 연결</span>
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: BOOTH VIEW ==================== -->
+    <main class="view-section active" id="boothView">
+      <!-- Session Generator Control Card -->
+      <section class="card launcher-card">
+        <div class="launcher-top">
+          <div class="mode-buttons" id="sessionModeBtns">
+            <button type="button" class="mode-card-btn active" data-mode="combo_3">
+              <span class="mc-icon">⚡</span>
+              <span class="mc-title">3콤보 실전 뽑기</span>
+              <span class="mc-desc">묘사 → 루틴/변화 → 과거경험</span>
+            </button>
+            <button type="button" class="mode-card-btn" data-mode="roleplay_3">
+              <span class="mc-icon">🎭</span>
+              <span class="mc-title">롤플레이 11~13</span>
+              <span class="mc-desc">질문 → 대안제시 → 관련경험</span>
+            </button>
+            <button type="button" class="mode-card-btn" data-mode="issue_2">
+              <span class="mc-icon">🔥</span>
+              <span class="mc-title">어드밴스 14~15</span>
+              <span class="mc-desc">대상비교 → 사회이슈·의견</span>
+            </button>
+            <button type="button" class="mode-card-btn" data-mode="weakness_focus">
+              <span class="mc-icon">🎯</span>
+              <span class="mc-title">약점 집중 공략</span>
+              <span class="mc-desc">🔴 멘붕 · 🟡 버벅임 최우선</span>
+            </button>
+            <button type="button" class="mode-card-btn" data-mode="full_mock_15">
+              <span class="mc-icon">🏆</span>
+              <span class="mc-title">15문항 풀 모의고사</span>
+              <span class="mc-desc">Q1 자기소개 ~ Q15 실전 세트</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="launcher-controls-row">
+          <div class="ctrl-group" id="comboPoolGroup">
+            <label for="poolSelect">출제 범위</label>
+            <select id="poolSelect" class="input-select">
+              <option value="survey_unexpected">🎲 내 서베이 + 돌발 실전 비율</option>
+              <option value="survey_only">✅ 내 선택 서베이에서만</option>
+              <option value="unexpected_only">⚡ 돌발 주제에서만</option>
+              <option value="specific_topic">📌 특정 토픽 직접 지정</option>
+            </select>
+          </div>
+
+          <div class="ctrl-group hidden" id="specificTopicGroup">
+            <label for="specificTopicSelect">토픽 선택</label>
+            <select id="specificTopicSelect" class="input-select"></select>
+          </div>
+
+          <div class="ctrl-toggles">
+            <label class="switch-chip" title="질문 텍스트를 가리고 첫 청취 후 5초 이내 1회 다시 듣기만 허용합니다">
+              <input type="checkbox" id="evaModeToggle" checked />
+              <span>👩‍💼 실전 에바 모드 (텍스트 숨김 · 2회 제한)</span>
+            </label>
+            <label class="switch-chip" title="질문 청취(또는 5초 대기)가 끝나면 삐- 소리 후 자동으로 녹음을 시작합니다">
+              <input type="checkbox" id="autoRecordToggle" />
+              <span>🎙️ 질문 후 자동 녹음</span>
+            </label>
+            <label class="switch-chip" title="🔴/🟡 표시된 약점 문항과 안 풀어본 문항에 높은 출제 확률을 부여합니다">
+              <input type="checkbox" id="weightedToggle" checked />
+              <span>⚖️ 약점 가중치 출제</span>
+            </label>
+          </div>
+
+          <div class="ctrl-actions">
+            <select id="ttsRateSelect" class="input-select compact" title="에바 발화 속도">
+              <option value="0.7">속도 0.70x (아주 느림)</option>
+              <option value="0.75">속도 0.75x (차분한 실전)</option>
+              <option value="0.8" selected>속도 0.80x (에바 추천)</option>
+              <option value="0.85">속도 0.85x (약간 여유)</option>
+              <option value="0.9">속도 0.90x</option>
+              <option value="1.0">속도 1.00x (빠름)</option>
+            </select>
+            <button type="button" class="btn btn-primary" id="newComboBtn">
+              🎲 새 콤보 시작
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Interview Booth -->
+      <div class="booth-grid">
+        <!-- Left/Main Arena -->
+        <div class="booth-main">
+          <!-- Session Stepper -->
+          <section class="card stepper-card">
+            <div class="stepper-header">
+              <div>
+                <span class="session-title-badge" id="sessionTitleBadge">3콤보 실전 연습</span>
+                <strong class="block-title-text" id="blockTitleText">☕ 카페 · 커피숍 3콤보</strong>
+              </div>
+              <span class="step-counter" id="stepCounterText">문항 1 / 3</span>
+            </div>
+            <div class="stepper-pills" id="stepperPills"></div>
+          </section>
+
+          <!-- Eva Question Stage -->
+          <section class="card eva-stage-card">
+            <div class="question-meta-bar">
+              <div class="q-chips">
+                <span class="chip chip-topic" id="curTopicChip">☕ 카페 · 커피숍</span>
+                <span class="chip chip-slot" id="curSlotChip">Slot 1 · 묘사/선호</span>
+                <span class="chip chip-prev hidden" id="curPrevRatingChip">이전 기록 없음</span>
+              </div>
+              <div class="q-tools">
+                <button type="button" class="btn btn-ghost btn-sm" id="peekTextBtn">
+                  👁️ 질문 원문 보기
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="toggleKoBtn">
+                  🇰🇷 해석 보기
+                </button>
+              </div>
+            </div>
+
+            <div class="eva-interview-box">
+              <div class="eva-avatar-col">
+                <div class="eva-avatar" id="evaAvatar">
+                  <span class="eva-face">👩‍💼</span>
+                  <div class="eva-rings"></div>
+                </div>
+                <span class="eva-name">Interviewer Eva</span>
+                <span class="eva-state-pill" id="evaStatePill">대기 중</span>
+              </div>
+
+              <div class="prompt-display-col">
+                <!-- Blind Curtain (Shown in Eva Mode before recording finishes) -->
+                <div class="blind-curtain" id="blindCurtain">
+                  <div class="blind-icon">🔒👂</div>
+                  <h3>실전 에바 리스닝 모드</h3>
+                  <p id="blindStatusMsg">
+                    질문 텍스트가 가려져 있습니다. 귀로만 질문을 듣고 핵심 키워드를 파악해 답변해 보세요!
+                    <span class="sub-note">(녹음이 끝나면 영어 질문·해석·공략 팁이 자동으로 열립니다)</span>
+                  </p>
+                </div>
+
+                <!-- Revealed Prompt Content -->
+                <div class="prompt-revealed hidden" id="promptRevealedBox">
+                  <p class="prompt-en" id="promptEnText"></p>
+                  <p class="prompt-ko hidden" id="promptKoText"></p>
+                  <div class="tip-banner" id="promptTipBox"></div>
+                </div>
+
+                <div class="eva-audio-controls">
+                  <button type="button" class="btn btn-secondary" id="playPromptBtn">
+                    🔊 에바 질문 듣기 <kbd>R</kbd>
+                  </button>
+                  <span class="replay-rule-hint" id="replayRuleHint">첫 청취 대기 중</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Pacemaker & Recording Controls -->
+          <section class="card recorder-card" id="recorderCard">
+            <div class="pacemaker-header">
+              <div class="timer-readout">
+                <span class="rec-dot" id="recLiveDot"></span>
+                <strong class="elapsed-clock" id="elapsedClock">00:00</strong>
+                <span class="target-zone-label" id="targetZoneLabel">권장 발화: 01:05 ~ 01:35</span>
+              </div>
+              <div class="pause-badges">
+                <span class="pause-pill" id="liveSilenceHint">마이크 대기</span>
+                <span class="pause-pill metric" id="pauseCounterBadge" title="3초 이상 말문이 막힌 침묵 횟수">
+                  ⏸️ 3초+ 침묵: <strong>0회</strong> (0.0s)
+                </span>
+              </div>
+            </div>
+
+            <!-- Pacemaker Progress Bar with Golden Target Zone -->
+            <div class="pacemaker-track-wrap">
+              <div class="pacemaker-track">
+                <div class="golden-zone" id="goldenZoneBar" title="목표 발화 골든존"></div>
+                <div class="pacemaker-fill" id="pacemakerFill"></div>
+              </div>
+              <div class="pacemaker-ticks">
+                <span>0초</span>
+                <span id="tickTargetMin">1분 05초 (권장 시작)</span>
+                <span id="tickTargetMax">1분 35초 (충분)</span>
+                <span>2분 20초+</span>
+              </div>
+            </div>
+
+            <!-- Live Audio Level Bars -->
+            <div class="waveform-bars" id="waveformBars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span>
+            </div>
+
+            <div class="record-action-row">
+              <button type="button" class="btn btn-record" id="recordToggleBtn">
+                <span class="rec-btn-icon" id="recordBtnIcon">🎙️</span>
+                <span id="recordBtnText">답변 녹음 시작 <kbd>Space</kbd></span>
+              </button>
+              <button type="button" class="btn btn-ghost" id="skipQuestionBtn">
+                건너뛰기 ➡️
+              </button>
+            </div>
+            <p class="mic-error-banner hidden" id="micErrorBanner"></p>
+          </section>
+
+          <!-- Post-Recording 1-Second Self-Rating & Instant Review Card -->
+          <section class="card review-flash-card hidden" id="postReviewCard">
+            <div class="saved-banner">
+              <div class="saved-banner-left">
+                <span class="saved-check">💾 자동 저장 완료</span>
+                <code class="saved-filename" id="savedFileNameText">20261205_Cafe_Slot1_UNRATED.webm</code>
+              </div>
+              <span class="saved-where-tag" id="savedWhereTag">💻 PC 폴더 + 앱 보관함</span>
+            </div>
+
+            <!-- Instant Audio Playback -->
+            <div class="instant-player-row">
+              <audio id="instantAudioPlayer" controls preload="metadata"></audio>
+              <div class="speed-pills" id="instantSpeedPills">
+                <button type="button" class="spd-btn active" data-speed="1">1.0x</button>
+                <button type="button" class="spd-btn" data-speed="1.25">1.25x</button>
+                <button type="button" class="spd-btn" data-speed="1.5">1.5x</button>
+              </div>
+            </div>
+
+            <!-- 1-Second Self Evaluation -->
+            <div class="self-rating-block">
+              <div class="sr-title-row">
+                <h4>⚡ 1초 자가 평가 — 방금 답변 느낌은 어땠나요?</h4>
+                <span class="sr-sub">선택 시 파일명에 자동 반영되며, 🔴/🟡는 다음 콤보에 더 자주 출제됩니다.</span>
+              </div>
+              <div class="rating-btn-grid" id="postRatingBtns">
+                <button type="button" class="rating-choice green" data-rating="green">
+                  <span class="rc-emoji">🟢</span>
+                  <strong>스무스함</strong>
+                  <span>막힘없이 잘 말함 <kbd>1</kbd></span>
+                </button>
+                <button type="button" class="rating-choice yellow" data-rating="yellow">
+                  <span class="rc-emoji">🟡</span>
+                  <strong>살짝 버벅임</strong>
+                  <span>시제·단어 아쉬움 <kbd>2</kbd></span>
+                </button>
+                <button type="button" class="rating-choice red" data-rating="red">
+                  <span class="rc-emoji">🔴</span>
+                  <strong>멘붕 · 재도전</strong>
+                  <span>할 말 막힘 / 집중 복습 <kbd>3</kbd></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Quick One-Line Memo -->
+            <div class="quick-memo-row">
+              <input
+                type="text"
+                id="postMemoInput"
+                class="input-text"
+                placeholder="📝 한 줄 복습 메모 (예: '단골 카페'가 영어로 안 떠올랐음 → my go-to cafe)"
+              />
+              <button type="button" class="btn btn-secondary btn-sm" id="saveMemoBtn">메모 저장</button>
+            </div>
+
+            <div class="post-footer-actions">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary" id="retryCurrentBtn">
+                  🔄 같은 질문 다시 녹음
+                </button>
+                <button type="button" class="btn btn-ghost" id="downloadCurrentWavBtn" title="방금 녹음한 WAV 파일을 기기에 저장합니다">
+                  ⬇️ WAV 저장
+                </button>
+                <button type="button" class="btn btn-gemini" id="copyGeminiSingleBtn" title="Gemini 앱에 붙여넣을 맞춤형 교정 프롬프트 복사 (모바일에선 파일 저장/공유 포함)">
+                  ✨ Gemini 교정 준비
+                </button>
+              </div>
+              <button type="button" class="btn btn-primary btn-lg" id="nextComboStepBtn">
+                다음 문항으로 이동 ➡️ <kbd>Enter</kbd>
+              </button>
+            </div>
+          </section>
+
+          <!-- Combo Session Summary Card (Shown after finishing a combo) -->
+          <section class="card combo-summary-card hidden" id="comboSummaryCard">
+            <div class="summary-header">
+              <h2>🎉 세트 완료! 수고하셨습니다</h2>
+              <p id="comboSummarySubtitle"></p>
+            </div>
+            <div class="summary-list" id="comboSummaryList"></div>
+            <div class="summary-actions">
+              <button type="button" class="btn btn-gemini" id="copyGeminiComboBtn" title="방금 녹음한 콤보 전체 질문을 묶어 Gemini 교정 프롬프트로 복사합니다">
+                ✨ 세트 전체 Gemini 프롬프트 복사
+              </button>
+              <button type="button" class="btn btn-secondary" id="goArchiveFromSummaryBtn">
+                🗂️ 녹음 보관함에서 복습하기
+              </button>
+              <button type="button" class="btn btn-primary btn-lg" id="anotherComboBtn">
+                🎲 다음 새 콤보 바로 뽑기
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Sidebar: Combo Structure Guide & Shortcuts -->
+        <aside class="booth-side">
+          <section class="card side-guide-card">
+            <h3>🧭 현재 세트 출제 구성</h3>
+            <div class="combo-blueprint-list" id="comboBlueprintList"></div>
+          </section>
+
+          <section class="card side-guide-card">
+            <h3>⌨️ PC 빠른 단축키</h3>
+            <ul class="shortcut-ul">
+              <li><kbd>Space</kbd> <span>녹음 시작 / 녹음 종료</span></li>
+              <li><kbd>R</kbd> <span>에바 질문 듣기 / 다시 듣기</span></li>
+              <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <span>녹음 후 🟢 / 🟡 / 🔴 즉시 평가</span></li>
+              <li><kbd>Enter</kbd> <span>다음 콤보 문항으로 이동</span></li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <!-- ==================== TAB 2: ARCHIVE & REVIEW VIEW ==================== -->
+    <section class="view-section" id="archiveView">
+      <div class="card archive-toolbar-card">
+        <div class="archive-toolbar-top">
+          <div>
+            <h2>🗂️ 녹음 아카이브 & 약점 복습장</h2>
+            <p class="muted-desc">
+              녹음 파일이 '안 듣는 무덤'이 되지 않도록 <strong>🔴 멘붕 문항만 모아 1.25x~1.5x 배속</strong>으로 점검하고 바로 재도전하세요.
+            </p>
+          </div>
+          <div class="archive-bulk-btns">
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="syncToPcBtn">
+              🔄 미동기화 녹음 PC로 전송
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="exportZipBtn">
+              📦 현재 목록 ZIP 일괄 백업
+            </button>
+          </div>
+        </div>
+
+        <div class="archive-filters-row">
+          <div class="rating-filter-pills" id="archiveRatingPills">
+            <button type="button" class="rf-pill active" data-rf="all">전체</button>
+            <button type="button" class="rf-pill red" data-rf="red">🔴 멘붕</button>
+            <button type="button" class="rf-pill yellow" data-rf="yellow">🟡 버벅임</button>
+            <button type="button" class="rf-pill green" data-rf="green">🟢 스무스</button>
+            <button type="button" class="rf-pill" data-rf="unrated">⚪ 미평가</button>
+          </div>
+
+          <select id="archiveTopicFilter" class="input-select">
+            <option value="all">📚 모든 주제</option>
+          </select>
+
+          <input
+            type="search"
+            id="archiveSearchInput"
+            class="input-text"
+            placeholder="🔍 질문 내용 또는 복습 메모 검색..."
+          />
+
+          <div class="archive-speed-box">
+            <span>재생 배속:</span>
+            <select id="archiveSpeedSelect" class="input-select compact">
+              <option value="1">1.0x</option>
+              <option value="1.25" selected>1.25x</option>
+              <option value="1.5">1.5x</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="archive-list" id="archiveListContainer"></div>
+    </section>
+
+    <!-- ==================== TAB 3: SURVEY & QUESTION BANK VIEW ==================== -->
+    <section class="view-section" id="bankView">
+      <!-- Survey Selector Card -->
+      <div class="card survey-selector-card">
+        <div class="survey-header-row">
+          <div>
+            <h2>✅ 내 오픽 서베이(Survey) 선택 프로필</h2>
+            <p class="muted-desc">
+              실제 시험에서 체크하는 서베이 주제를 선택해 두면, 3콤보 및 15문항 모의고사 출제 시 선택된 주제 + 돌발 풀에서만 맞춤 출제됩니다.
+            </p>
+          </div>
+          <div class="preset-btns" id="surveyPresetBtns"></div>
+        </div>
+
+        <div class="survey-topics-grid" id="surveyTopicsGrid"></div>
+      </div>
+
+      <!-- Full Question Bank Browser & Custom Question Creator -->
+      <div class="card bank-browser-card">
+        <div class="bank-header-row">
+          <div>
+            <h2>📚 오픽 기출 데이터베이스 전체 리스트 (<span id="bankTotalCount">0</span>문항)</h2>
+            <p class="muted-desc">
+              주제·슬롯별로 정리된 모든 기출을 열람하고, 원하는 문항을 골라 즉시 에바 부스에서 연습하거나 신규 기출을 추가할 수 있습니다.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="toggleCustomFormBtn">
+            ➕ 나만의 신규 기출 추가
+          </button>
+        </div>
+
+        <!-- Collapsible Custom Question Form -->
+        <form id="customQuestionForm" class="custom-q-form hidden">
+          <h4>➕ 새 오픽 기출 문항 등록</h4>
+          <div class="custom-form-grid">
+            <label>
+              <span>토픽 선택</span>
+              <select id="customQTopic" class="input-select" required></select>
+            </label>
+            <label>
+              <span>슬롯 유형</span>
+              <select id="customQSlot" class="input-select" required>
+                <option value="slot1">Slot 1 · 묘사/선호</option>
+                <option value="slot2">Slot 2 · 루틴/변화/계기</option>
+                <option value="slot3">Slot 3 · 과거 경험/사건</option>
+                <option value="rp11">RP 11 · 질문하기</option>
+                <option value="rp12">RP 12 · 문제 해결/대안</option>
+                <option value="rp13">RP 13 · 유사 과거 경험</option>
+                <option value="adv14">Adv 14 · 비교/시대 변화</option>
+                <option value="adv15">Adv 15 · 사회 이슈/의견</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            <span>영어 질문 (Eva가 읽어줄 문장)</span>
+            <textarea
+              id="customQPromptEn"
+              rows="3"
+              class="input-textarea"
+              placeholder="예: Tell me about your pet and a funny memory you have with it."
+              required
+            ></textarea>
+          </label>
+          <div class="custom-form-grid">
+            <label>
+              <span>한국어 해석 (선택)</span>
+              <input type="text" id="customQPromptKo" class="input-text" placeholder="예: 반려동물 소개와 재미있었던 추억을 말해주세요." />
+            </label>
+            <label>
+              <span>공략 팁 메모 (선택)</span>
+              <input type="text" id="customQTip" class="input-text" placeholder="예: 현재 묘사 3문장 + 과거 에피소드 연결" />
+            </label>
+          </div>
+          <div class="custom-form-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="cancelCustomFormBtn">취소</button>
+            <button type="submit" class="btn btn-primary btn-sm">💾 기출 DB에 저장</button>
+          </div>
+        </form>
+
+        <!-- Bank Filters -->
+        <div class="bank-filters-row">
+          <div class="cat-pills" id="bankCategoryPills">
+            <button type="button" class="rf-pill active" data-cat="all">전체</button>
+            <button type="button" class="rf-pill" data-cat="survey">선택 서베이</button>
+            <button type="button" class="rf-pill" data-cat="unexpected">돌발 주제</button>
+            <button type="button" class="rf-pill" data-cat="roleplay">롤플레이 11~13</button>
+            <button type="button" class="rf-pill" data-cat="issue">어드밴스 14~15</button>
+            <button type="button" class="rf-pill" data-cat="custom">내 추가 문항</button>
+          </div>
+
+          <select id="bankTopicFilter" class="input-select">
+            <option value="all">모든 세부 토픽</option>
+          </select>
+
+          <select id="bankSlotFilter" class="input-select">
+            <option value="all">모든 슬롯</option>
+            <option value="slot1">Slot 1 (묘사·선호)</option>
+            <option value="slot2">Slot 2 (루틴·변화)</option>
+            <option value="slot3">Slot 3 (과거 경험)</option>
+            <option value="rp11">RP 11 (질문하기)</option>
+            <option value="rp12">RP 12 (문제 해결)</option>
+            <option value="rp13">RP 13 (유사 경험)</option>
+            <option value="adv14">Adv 14 (비교·변화)</option>
+            <option value="adv15">Adv 15 (이슈·의견)</option>
+          </select>
+
+          <input
+            type="search"
+            id="bankSearchInput"
+            class="input-text"
+            placeholder="🔍 기출 영문·해석 키워드 검색..."
+          />
+        </div>
+
+        <div class="bank-list" id="bankQuestionsList"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: MOBILE & PWA GUIDE VIEW ==================== -->
+    <section class="view-section" id="mobileView">
+      <div class="mobile-guide-grid">
+        <div class="card guide-card">
+          <span class="guide-step-tag">방법 A · PC 꺼두고 언제 어디서나 (가장 간편)</span>
+          <h3>📱 무료 웹(HTTPS)에 올려 스마트폰 앱처럼 쓰기</h3>
+          <p class="muted-desc">
+            이 앱의 <code>web/</code> 폴더는 서버 없이도 단독 작동하는 <strong>PWA(Progressive Web App)</strong>로 설계되어 있습니다.
+          </p>
+          <ol class="guide-ol">
+            <li>
+              <strong>Cloudflare Pages</strong> 또는 <strong>GitHub Pages / Netlify Drop</strong>에 접속해
+              <code>c:\ENGLISH\Tutor\opic-combo\web</code> 폴더만 그대로 업로드합니다.
+            </li>
+            <li>
+              발급된 <code>https://...</code> 주소를 스마트폰 브라우저(아이폰 Safari / 갤럭시 Chrome)로 엽니다. (자동으로 마이크 권한이 허용됩니다!)
+            </li>
+            <li>
+              브라우저 메뉴에서 <strong>[홈 화면에 추가]</strong>를 누르면 바탕화면에 전용 앱 아이콘이 생성됩니다.
+            </li>
+            <li>
+              이동 중 녹음한 파일은 스마트폰 내부 저장소(<code>IndexedDB</code>)에 안전하게 쌓이며, <strong>[녹음 보관함 → ZIP 일괄 백업]</strong>으로 언제든 추출할 수 있습니다.
+            </li>
+          </ol>
+        </div>
+
+        <div class="card guide-card">
+          <span class="guide-step-tag">방법 B · 폰으로 말하면 내 PC 폴더에 직행 저장</span>
+          <h3>💻 보안 터널로 내 PC 파이썬 서버에 연결하기</h3>
+          <p class="muted-desc">
+            모바일 브라우저는 보안 정책상 일반 내부 IP(<code>http://192.168...</code>)에서는 마이크를 차단하므로 무료 HTTPS 터널 도구를 함께 켜면 내 PC 폴더(<code>recordings/</code>)에 곧바로 자동 저장됩니다.
+          </p>
+          <div class="code-box">
+            <div class="code-label">1단계: PC에서 서버 실행</div>
+            <code>start_combo.bat 더블클릭 (기본 포트 8780)</code>
+          </div>
+          <div class="code-box">
+            <div class="code-label">2단계: Cloudflare Tunnel(무료·설치만 하면 가입 불필요) 실행 시</div>
+            <code id="tunnelCmdText">cloudflared tunnel --url http://localhost:8780</code>
+          </div>
+          <p class="muted-desc">
+            터미널에 출력되는 <code>https://xxxx.trycloudflare.com</code> 링크를 카톡 나에게 보내기로 폰에서 열면, 밖에서 폰으로 녹음해도 집 PC의 <code>recordings/날짜/주제/</code> 폴더와 <code>복습노트_인덱스.md</code>에 실시간으로 쌓입니다!
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="appToast"></div>
+
+  <script src="./data/questions_db.js"></script>
+  <script src="./js/combo-engine.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/audio-booth.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
