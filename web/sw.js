@@ -1,4 +1,4 @@
-const CACHE_NAME = "opic-combo-studio-v3";
+const CACHE_NAME = "opic-combo-studio-v4";
 const CORE_ASSETS = [
   "./",
   "./index.html",

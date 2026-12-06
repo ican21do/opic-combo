@@ -298,6 +298,20 @@
               </div>
             </div>
 
+            <!-- Previous Attempts Instant Comparison Box (Shown on Retries) -->
+            <div class="prev-compare-box hidden" id="prevCompareBox">
+              <div class="prev-compare-header">
+                <div class="prev-compare-title-wrap">
+                  <strong>🎧 이전 시도와 비교 듣기</strong>
+                  <span class="prev-delta-badge" id="prevDeltaBadge"></span>
+                </div>
+                <button type="button" class="btn btn-gemini btn-sm" id="copyGeminiCompareBtn" title="직전 녹음과 이번 녹음 2개를 함께 비교 분석하는 프롬프트를 복사합니다">
+                  ✨ 이전 vs 이번 Gemini 비교 교정
+                </button>
+              </div>
+              <div class="prev-attempts-mini-list" id="prevAttemptsMiniList"></div>
+            </div>
+
             <!-- 1-Second Self Evaluation -->
             <div class="self-rating-block">
               <div class="sr-title-row">
@@ -404,6 +418,10 @@
             </p>
           </div>
           <div class="archive-bulk-btns">
+            <div class="view-mode-switch" id="archiveViewModeBtns" role="group" aria-label="보관함 보기 방식">
+              <button type="button" class="vm-btn active" data-vmode="grouped">📑 질문별 묶음</button>
+              <button type="button" class="vm-btn" data-vmode="timeline">🕒 시간순 나열</button>
+            </div>
             <button type="button" class="btn btn-secondary btn-sm hidden" id="syncToPcBtn">
               🔄 미동기화 녹음 PC로 전송
             </button>

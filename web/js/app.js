@@ -31,6 +31,8 @@
     finishedRecordingCurrent: false,
     currentSavedMeta: null,
     currentObjectUrl: null,
+    tempPreviewUrls: [],
+    compareTargetOlder: null,
     instantSpeed: 1.0,
 
     // Data Pools
@@ -39,6 +41,7 @@
     statsMap: {},
 
     // Archive & Bank Filters
+    archiveViewMode: "grouped", // 'grouped' | 'timeline'
     archiveRatingFilter: "all",
     archiveTopicFilter: "all",
     archiveSearch: "",
@@ -68,6 +71,9 @@
         state.selectedSurveyTopics = raw.selectedSurveyTopics;
       }
       if (raw.archiveSpeed) state.archiveSpeed = Number(raw.archiveSpeed) || 1.25;
+      if (raw.archiveViewMode === "grouped" || raw.archiveViewMode === "timeline") {
+        state.archiveViewMode = raw.archiveViewMode;
+      }
     } catch (_) {}
   }
 
@@ -85,7 +91,8 @@
           ttsRate: state.ttsRate,
           ttsRateSchema: 2,
           selectedSurveyTopics: state.selectedSurveyTopics,
-          archiveSpeed: state.archiveSpeed
+          archiveSpeed: state.archiveSpeed,
+          archiveViewMode: state.archiveViewMode
         })
       );
     } catch (_) {}
@@ -249,6 +256,14 @@
     if (state.currentObjectUrl) {
       URL.revokeObjectURL(state.currentObjectUrl);
       state.currentObjectUrl = null;
+    }
+    if (Array.isArray(state.tempPreviewUrls)) {
+      state.tempPreviewUrls.forEach((u) => {
+        try {
+          URL.revokeObjectURL(u);
+        } catch (_) {}
+      });
+      state.tempPreviewUrls = [];
     }
   }
 
@@ -686,7 +701,92 @@
       ? `🎉 세트 완료 · 요약 보기 <kbd>Enter</kbd>`
       : `다음 문항으로 이동 (${state.currentIndex + 2}/${state.deck.length}) ➡️ <kbd>Enter</kbd>`;
 
+    renderPrevCompareBox(meta);
     $("postReviewCard").classList.remove("hidden");
+  }
+
+  function ratingEmoji(rating) {
+    if (rating === "green") return "🟢";
+    if (rating === "yellow") return "🟡";
+    if (rating === "red") return "🔴";
+    return "⚪";
+  }
+
+  function renderPrevCompareBox(currentMeta) {
+    const box = $("prevCompareBox");
+    const listWrap = $("prevAttemptsMiniList");
+    const deltaBadge = $("prevDeltaBadge");
+    state.compareTargetOlder = null;
+
+    if (!currentMeta || !currentMeta.questionId) {
+      box.classList.add("hidden");
+      return;
+    }
+
+    const prevAsc = state.recordings
+      .filter((r) => r.questionId === currentMeta.questionId && r.id !== currentMeta.id)
+      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+
+    if (prevAsc.length === 0) {
+      box.classList.add("hidden");
+      return;
+    }
+
+    const prevLatest = prevAsc[prevAsc.length - 1];
+    state.compareTargetOlder = prevLatest;
+
+    const durDiff = Number((Number(currentMeta.durationSec || 0) - Number(prevLatest.durationSec || 0)).toFixed(1));
+    const pauseDiff = Number(currentMeta.pauseCount || 0) - Number(prevLatest.pauseCount || 0);
+    const durSign = durDiff >= 0 ? `+${durDiff}` : `${durDiff}`;
+    const pauseSign = pauseDiff > 0 ? `+${pauseDiff}` : `${pauseDiff}`;
+
+    deltaBadge.textContent = `${prevAsc.length + 1}회차 도전 · 직전 대비 발화 ${durSign}초 / 침묵 ${pauseSign}회`;
+
+    listWrap.innerHTML = "";
+    // Show up to 3 most recent previous attempts (newest previous first)
+    const recentPrev = prevAsc.slice(-3).reverse();
+    recentPrev.forEach((pItem) => {
+      const attemptNo = prevAsc.indexOf(pItem) + 1;
+      const row = document.createElement("div");
+      row.className = "prev-mini-row";
+      row.innerHTML = `
+        <div>
+          <strong>#${attemptNo}회차 ${ratingEmoji(pItem.rating)}</strong>
+          <span> · ${escapeHtml(String(pItem.createdAtLocal || pItem.createdAt || "").slice(0, 16))}</span>
+          <span> · ⏱️ ${Number(pItem.durationSec || 0).toFixed(1)}초 (침묵 ${pItem.pauseCount || 0}회)</span>
+          ${pItem.memo ? `<span style="color:#b45309;"> · 📝 ${escapeHtml(pItem.memo)}</span>` : ""}
+        </div>
+        <div class="prev-mini-audio-wrap" style="display:flex; align-items:center; gap:6px;">
+          <button type="button" class="btn btn-secondary btn-sm js-play-prev">▶️ #${attemptNo}회차 듣기</button>
+        </div>
+      `;
+
+      row.querySelector(".js-play-prev").addEventListener("click", async () => {
+        const wrap = row.querySelector(".prev-mini-audio-wrap");
+        let audio = wrap.querySelector("audio");
+        if (!audio) {
+          const playInfo = await ComboStorage.getAudioPlaybackUrl(pItem);
+          if (!playInfo) {
+            showToast("이전 녹음 오디오를 불러올 수 없습니다.");
+            return;
+          }
+          if (playInfo.revokeNeeded) {
+            state.tempPreviewUrls.push(playInfo.url);
+          }
+          audio = document.createElement("audio");
+          audio.controls = true;
+          audio.src = playInfo.url;
+          wrap.innerHTML = "";
+          wrap.appendChild(audio);
+        }
+        audio.playbackRate = state.instantSpeed;
+        audio.play().catch(() => {});
+      });
+
+      listWrap.appendChild(row);
+    });
+
+    box.classList.remove("hidden");
   }
 
   async function applySelfRating(rating) {
@@ -801,10 +901,161 @@
     });
   }
 
-  function renderArchiveView() {
-    const container = $("archiveListContainer");
-    const items = getFilteredArchiveItems();
+  function syncArchiveViewModeButtons() {
+    document.querySelectorAll("#archiveViewModeBtns .vm-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.vmode === state.archiveViewMode);
+    });
+  }
 
+  function buildQuestionGroups() {
+    const map = new Map();
+    state.recordings.forEach((r) => {
+      const key = r.questionId || r.promptEn || r.id;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(r);
+    });
+
+    const qLower = state.archiveSearch.trim().toLowerCase();
+    const groups = [];
+
+    for (const [key, list] of map.entries()) {
+      const attemptsAsc = [...list].sort((a, b) =>
+        String(a.createdAt || "").localeCompare(String(b.createdAt || ""))
+      );
+      const latest = attemptsAsc[attemptsAsc.length - 1];
+
+      if (state.archiveTopicFilter !== "all" && latest.topicId !== state.archiveTopicFilter) {
+        continue;
+      }
+      if (
+        state.archiveRatingFilter !== "all" &&
+        (latest.rating || "unrated") !== state.archiveRatingFilter
+      ) {
+        continue;
+      }
+      if (qLower) {
+        const anyMatch = attemptsAsc.some((it) => {
+          const hay = `${it.topicKo || ""} ${it.promptEn || ""} ${it.promptKo || ""} ${it.memo || ""} ${it.fileName || ""}`.toLowerCase();
+          return hay.includes(qLower);
+        });
+        if (!anyMatch) continue;
+      }
+
+      groups.push({
+        key,
+        latest,
+        attemptsAsc
+      });
+    }
+
+    groups.sort((a, b) =>
+      String(b.latest.createdAt || "").localeCompare(String(a.latest.createdAt || ""))
+    );
+    return groups;
+  }
+
+  function getVisibleArchiveRecordings() {
+    if (state.archiveViewMode === "grouped") {
+      const out = [];
+      buildQuestionGroups().forEach((g) => {
+        out.push(...[...g.attemptsAsc].reverse());
+      });
+      return out;
+    }
+    return getFilteredArchiveItems();
+  }
+
+  function bindRecordingRowControls(card, item) {
+    // Play Audio Handler
+    card.querySelector(".js-play-rec").addEventListener("click", async () => {
+      const slot = card.querySelector(".rec-player-slot");
+      let audio = slot.querySelector("audio");
+      if (!audio) {
+        const playInfo = await ComboStorage.getAudioPlaybackUrl(item);
+        if (!playInfo) {
+          showToast("오디오 데이터를 불러올 수 없습니다.");
+          return;
+        }
+        audio = document.createElement("audio");
+        audio.controls = true;
+        audio.src = playInfo.url;
+        slot.appendChild(audio);
+      }
+      audio.playbackRate = state.archiveSpeed;
+      audio.play().catch(() => {});
+    });
+
+    // Inline Rating Change
+    card.querySelectorAll(".mini-rate-btn").forEach((rBtn) => {
+      rBtn.addEventListener("click", async () => {
+        const newRate = rBtn.dataset.r;
+        await ComboStorage.updateRecordingMeta(item.id, { rating: newRate });
+        await refreshRecordingsState();
+        renderArchiveView();
+        showToast("자가 평가 등급과 파일명이 업데이트되었습니다.");
+      });
+    });
+
+    // Edit Memo
+    card.querySelector(".js-edit-memo").addEventListener("click", async () => {
+      const nextMemo = window.prompt("이 답변의 복습 메모를 입력하세요:", item.memo || "");
+      if (nextMemo === null) return;
+      await ComboStorage.updateRecordingMeta(item.id, { memo: nextMemo.trim() });
+      await refreshRecordingsState();
+      renderArchiveView();
+    });
+
+    // Gemini Coaching Prep
+    card.querySelector(".js-gemini-prep").addEventListener("click", async () => {
+      await prepareItemForGemini(item, true);
+    });
+
+    // Retry Exact Question in Booth (optional on subcard)
+    const retryBtn = card.querySelector(".js-retry-q");
+    if (retryBtn) {
+      retryBtn.addEventListener("click", () => {
+        if (!item.questionId) return;
+        switchTab("boothView");
+        startNewSession(true, {
+          mode: "single_question",
+          specificQuestionId: item.questionId,
+          allQuestions: getAllQuestions(),
+          topicsMeta: OPIC_DB.TOPICS,
+          recordings: state.recordings
+        });
+      });
+    }
+
+    // Individual Download
+    card.querySelector(".js-dl-rec").addEventListener("click", async () => {
+      const blob = await ComboStorage.getRecordingBlob(item);
+      if (!blob) {
+        showToast("다운로드할 오디오를 찾을 수 없습니다.");
+        return;
+      }
+      triggerBlobDownload(blob, item.fileName || "opic_recording.wav");
+    });
+
+    // Delete
+    card.querySelector(".js-del-rec").addEventListener("click", async () => {
+      if (!window.confirm(`이 녹음 파일(${item.fileName})을 삭제할까요?`)) return;
+      await ComboStorage.deleteRecording(item.id);
+      await refreshRecordingsState();
+      renderArchiveView();
+      showToast("삭제되었습니다.");
+    });
+  }
+
+  function renderArchiveView() {
+    syncArchiveViewModeButtons();
+    const container = $("archiveListContainer");
+
+    if (state.archiveViewMode === "grouped") {
+      renderGroupedArchiveView(container);
+      return;
+    }
+
+    const items = getFilteredArchiveItems();
     if (items.length === 0) {
       container.innerHTML = `
         <div class="empty-box">
@@ -864,83 +1115,195 @@
         </div>
       `;
 
-      // Play Audio Handler
-      card.querySelector(".js-play-rec").addEventListener("click", async () => {
-        const slot = card.querySelector(".rec-player-slot");
-        let audio = slot.querySelector("audio");
-        if (!audio) {
-          const playInfo = await ComboStorage.getAudioPlaybackUrl(item);
-          if (!playInfo) {
-            showToast("오디오 데이터를 불러올 수 없습니다.");
-            return;
-          }
-          audio = document.createElement("audio");
-          audio.controls = true;
-          audio.src = playInfo.url;
-          slot.appendChild(audio);
-        }
-        audio.playbackRate = state.archiveSpeed;
-        audio.play().catch(() => {});
-      });
+      bindRecordingRowControls(card, item);
+      container.appendChild(card);
+    });
+  }
 
-      // Inline Rating Change
-      card.querySelectorAll(".mini-rate-btn").forEach((rBtn) => {
-        rBtn.addEventListener("click", async () => {
-          const newRate = rBtn.dataset.r;
-          await ComboStorage.updateRecordingMeta(item.id, { rating: newRate });
-          await refreshRecordingsState();
-          renderArchiveView();
-          showToast("자가 평가 등급과 파일명이 업데이트되었습니다.");
-        });
-      });
+  function renderGroupedArchiveView(container) {
+    const groups = buildQuestionGroups();
+    if (groups.length === 0) {
+      container.innerHTML = `
+        <div class="empty-box">
+          <h3>조건에 맞는 질문별 녹음 기록이 없습니다</h3>
+          <p class="muted-desc">같은 질문을 여러 번 연습하면 1회차 → 2회차 → 3회차 성장 기록이 이곳에 하나로 묶입니다.</p>
+        </div>
+      `;
+      return;
+    }
 
-      // Edit Memo
-      card.querySelector(".js-edit-memo").addEventListener("click", async () => {
-        const nextMemo = window.prompt("이 답변의 복습 메모를 입력하세요:", item.memo || "");
-        if (nextMemo === null) return;
-        await ComboStorage.updateRecordingMeta(item.id, { memo: nextMemo.trim() });
-        await refreshRecordingsState();
-        renderArchiveView();
-      });
+    container.innerHTML = "";
+    groups.forEach((g) => {
+      const { latest, attemptsAsc } = g;
+      const totalTries = attemptsAsc.length;
+      const trailStr = attemptsAsc.map((a) => ratingEmoji(a.rating)).join(" → ");
 
-      // Gemini Coaching Prep (Auto WAV upgrade if .webm + Copy tailored prompt)
-      card.querySelector(".js-gemini-prep").addEventListener("click", async () => {
-        await prepareItemForGemini(item, true);
-      });
+      const groupEl = document.createElement("div");
+      groupEl.className = "q-group-card";
 
-      // Retry Exact Question in Booth
-      card.querySelector(".js-retry-q").addEventListener("click", () => {
-        if (!item.questionId) return;
+      let compareControlsHtml = "";
+      if (totalTries >= 2) {
+        const olderOptions = attemptsAsc
+          .slice(0, -1)
+          .map((a, i) => {
+            const selectedAttr = i === totalTries - 2 ? "selected" : "";
+            return `<option value="${escapeHtml(a.id)}" ${selectedAttr}>#${i + 1}회차 (${ratingEmoji(a.rating)} ${Number(a.durationSec || 0).toFixed(0)}s)</option>`;
+          })
+          .join("");
+
+        compareControlsHtml = `
+          <div style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;">
+            <select class="input-select compact js-older-select" title="최신 답변과 비교할 이전 회차 선택">
+              ${olderOptions}
+            </select>
+            <button type="button" class="btn btn-gemini btn-sm js-group-compare">
+              ✨ vs #${totalTries}회차(최신) Gemini 비교 교정
+            </button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm js-prune-old" title="가장 최근 녹음 1개만 남기고 이전 회차들을 일괄 삭제합니다">
+            🧹 최신 1개만 남기고 정리
+          </button>
+        `;
+      }
+
+      groupEl.innerHTML = `
+        <div class="q-group-header">
+          <div class="q-chips">
+            <span class="chip chip-topic">${escapeHtml(latest.topicIcon || "🎙️")} ${escapeHtml(latest.topicKo || latest.topicSlug)}</span>
+            <span class="chip chip-slot">${escapeHtml(latest.slotLabel || latest.slotShort)}</span>
+          </div>
+          <span class="q-group-trail">누적 ${totalTries}회 도전: ${trailStr}</span>
+        </div>
+
+        <div class="q-group-prompt">${escapeHtml(latest.promptEn || "")}</div>
+        ${latest.promptKo ? `<div class="q-group-ko">${escapeHtml(latest.promptKo)}</div>` : ""}
+
+        <div class="q-group-actions">
+          <button type="button" class="btn btn-primary btn-sm js-group-retry">
+            🎙️ 새 회차(${totalTries + 1}회차) 재도전
+          </button>
+          ${compareControlsHtml}
+          <button type="button" class="btn btn-ghost btn-sm js-delete-group" style="margin-left:auto;">
+            🗑️ 이 문항 기록 전체 삭제 (${totalTries}건)
+          </button>
+        </div>
+
+        <div class="q-attempts-stack"></div>
+      `;
+
+      // Group Retry
+      groupEl.querySelector(".js-group-retry").addEventListener("click", () => {
+        if (!latest.questionId) return;
         switchTab("boothView");
         startNewSession(true, {
           mode: "single_question",
-          specificQuestionId: item.questionId,
+          specificQuestionId: latest.questionId,
           allQuestions: getAllQuestions(),
           topicsMeta: OPIC_DB.TOPICS,
           recordings: state.recordings
         });
       });
 
-      // Individual Download
-      card.querySelector(".js-dl-rec").addEventListener("click", async () => {
-        const blob = await ComboStorage.getRecordingBlob(item);
-        if (!blob) {
-          showToast("다운로드할 오디오를 찾을 수 없습니다.");
+      // Group Compare (Older vs Latest)
+      const cmpBtn = groupEl.querySelector(".js-group-compare");
+      if (cmpBtn) {
+        cmpBtn.addEventListener("click", async () => {
+          const olderSel = groupEl.querySelector(".js-older-select");
+          const olderId = olderSel ? olderSel.value : attemptsAsc[attemptsAsc.length - 2].id;
+          const olderItem = attemptsAsc.find((x) => x.id === olderId) || attemptsAsc[0];
+          const olderNo = attemptsAsc.indexOf(olderItem) + 1;
+          await prepareCompareForGemini(olderItem, latest, olderNo, totalTries, true);
+        });
+      }
+
+      // Prune Older Attempts (Keep Latest Only)
+      const pruneBtn = groupEl.querySelector(".js-prune-old");
+      if (pruneBtn) {
+        pruneBtn.addEventListener("click", async () => {
+          const oldItems = attemptsAsc.slice(0, -1);
+          if (
+            !window.confirm(
+              `최신 #${totalTries}회차 녹음 1개만 남기고 이전 녹음 ${oldItems.length}건을 일괄 삭제할까요?`
+            )
+          ) {
+            return;
+          }
+          for (const oldIt of oldItems) {
+            await ComboStorage.deleteRecording(oldIt.id);
+          }
+          await refreshRecordingsState();
+          renderArchiveView();
+          showToast(`이전 녹음 ${oldItems.length}건이 깔끔하게 정리되었습니다.`);
+        });
+      }
+
+      // Delete All Attempts of This Question
+      groupEl.querySelector(".js-delete-group").addEventListener("click", async () => {
+        if (
+          !window.confirm(
+            `이 질문에 대한 모든 녹음 기록(${totalTries}건)을 한 번에 삭제할까요?`
+          )
+        ) {
           return;
         }
-        triggerBlobDownload(blob, item.fileName || "opic_recording.webm");
-      });
-
-      // Delete
-      card.querySelector(".js-del-rec").addEventListener("click", async () => {
-        if (!window.confirm(`이 녹음 파일(${item.fileName})을 삭제할까요?`)) return;
-        await ComboStorage.deleteRecording(item.id);
+        for (const it of attemptsAsc) {
+          await ComboStorage.deleteRecording(it.id);
+        }
         await refreshRecordingsState();
         renderArchiveView();
-        showToast("삭제되었습니다.");
+        showToast(`${totalTries}건의 녹음이 모두 삭제되었습니다.`);
       });
 
-      container.appendChild(card);
+      // Render Individual Attempts (Newest on Top)
+      const stack = groupEl.querySelector(".q-attempts-stack");
+      [...attemptsAsc].reverse().forEach((item) => {
+        const attemptNo = attemptsAsc.indexOf(item) + 1;
+        const isLatest = attemptNo === totalTries;
+        const rateKey = item.rating || "unrated";
+        const locBadge = item.savedOnPc ? "💻 PC" : "📱 앱";
+        const memoHtml = item.memo
+          ? `<div class="rec-memo-line" style="margin-top:6px;">📝 <strong>메모:</strong> ${escapeHtml(item.memo)}</div>`
+          : "";
+
+        const sub = document.createElement("div");
+        sub.className = `attempt-subcard ${isLatest ? "is-latest" : ""}`;
+        sub.innerHTML = `
+          <div class="rec-top-row" style="margin-bottom:4px;">
+            <div class="rec-meta-tags">
+              <span class="attempt-num-badge">#${attemptNo}회차${isLatest ? " · 최신" : ""}</span>
+              <span>${ratingEmoji(rateKey)}</span>
+              <span>⏱️ ${Number(item.durationSec || 0).toFixed(1)}초</span>
+              <span>⏸️ 침묵 ${item.pauseCount || 0}회 (${Number(item.pauseTotalSec || 0).toFixed(1)}s)</span>
+              <span class="chip chip-prev">${locBadge}</span>
+            </div>
+            <span class="rec-date">${escapeHtml(String(item.createdAtLocal || item.createdAt || "").slice(0, 16))}</span>
+          </div>
+          <div class="muted-desc">📄 <code>${escapeHtml(item.fileName || "")}</code></div>
+          ${memoHtml}
+          <div class="rec-player-slot" data-player-slot="${escapeHtml(item.id)}"></div>
+          <div class="rec-controls-row" style="margin-top:6px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm js-play-rec">▶️ ${state.archiveSpeed}x 재생</button>
+              <div class="rec-inline-rate">
+                <button type="button" class="mini-rate-btn ${rateKey === "green" ? "selected" : ""}" data-r="green">🟢</button>
+                <button type="button" class="mini-rate-btn ${rateKey === "yellow" ? "selected" : ""}" data-r="yellow">🟡</button>
+                <button type="button" class="mini-rate-btn ${rateKey === "red" ? "selected" : ""}" data-r="red">🔴</button>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm js-edit-memo">📝 메모</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-gemini btn-sm js-gemini-prep">✨ 단독 교정 복사</button>
+              <button type="button" class="btn btn-ghost btn-sm js-dl-rec">⬇️</button>
+              <button type="button" class="btn btn-ghost btn-sm js-del-rec">🗑️</button>
+            </div>
+          </div>
+        `;
+
+        bindRecordingRowControls(sub, item);
+        stack.appendChild(sub);
+      });
+
+      container.appendChild(groupEl);
     });
   }
 
@@ -1064,7 +1427,8 @@
             <span class="chip chip-slot">${escapeHtml(q.slotLabel)}</span>
             <span class="chip chip-prev">${stBadge}</span>
           </div>
-          <div style="display:flex; gap:6px;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${st && st.attemptCount > 0 ? `<button type="button" class="btn btn-secondary btn-sm js-jump-history">🗂️ 녹음 ${st.attemptCount}건 보기</button>` : ""}
             <button type="button" class="btn btn-ghost btn-sm js-tts-preview">🔊 발음 듣기</button>
             <button type="button" class="btn btn-primary btn-sm js-practice-this">🎙️ 연습하기</button>
             ${q.isCustom ? `<button type="button" class="btn btn-ghost btn-sm js-del-custom">🗑️</button>` : ""}
@@ -1074,6 +1438,22 @@
         ${q.promptKo ? `<div class="bank-q-ko">${escapeHtml(q.promptKo)}</div>` : ""}
         ${q.tip ? `<div class="bank-q-tip">💡 ${escapeHtml(q.tip)}</div>` : ""}
       `;
+
+      const jumpHistBtn = el.querySelector(".js-jump-history");
+      if (jumpHistBtn) {
+        jumpHistBtn.addEventListener("click", () => {
+          state.archiveViewMode = "grouped";
+          state.archiveRatingFilter = "all";
+          state.archiveTopicFilter = "all";
+          state.archiveSearch = q.promptEn.slice(0, 36);
+          $("archiveSearchInput").value = state.archiveSearch;
+          document.querySelectorAll("#archiveRatingPills .rf-pill").forEach((b) =>
+            b.classList.toggle("active", b.dataset.rf === "all")
+          );
+          $("archiveTopicFilter").value = "all";
+          switchTab("archiveView");
+        });
+      }
 
       el.querySelector(".js-tts-preview").addEventListener("click", () => {
         AudioBooth.speakPrompt(q.promptEn, { rate: state.ttsRate });
@@ -1200,6 +1580,90 @@
       `4. 세트 전체 종합 예상 등급 및 가장 시급히 고쳐야 할 습관 2가지 요약`
     );
     return lines.join("\n");
+  }
+
+  function buildGeminiComparePrompt(olderMeta, newerMeta, olderNo, newerNo) {
+    const oldLbl = olderNo ? `#${olderNo}회차` : "이전 시도";
+    const newLbl = newerNo ? `#${newerNo}회차(최신)` : "이번 재도전";
+    return [
+      `첨부한 2개의 오디오 파일은 동일한 오픽(OPIc) 실전 질문에 대해 내가 연습 전후로 녹음한 [${oldLbl}] 답변과 [${newLbl}] 답변이야. 오픽 전문 코치 입장에서 두 답변의 변화를 비교 분석하고 최종 교정해 줘!`,
+      ``,
+      `[동일 문항 정보]`,
+      `- 주제 / 유형: ${newerMeta.topicKo || newerMeta.topicSlug} · ${newerMeta.slotLabel || newerMeta.slotShort} (목표 등급: IH ~ AL)`,
+      `- 에바 질문(원문): "${newerMeta.promptEn}"`,
+      ``,
+      `[비교할 첨부 오디오 2개]`,
+      `1️⃣ ${oldLbl} 답변 파일: ${olderMeta.fileName}`,
+      `   - 기록: ${Number(olderMeta.durationSec || 0).toFixed(1)}초 발화 / 3초+ 침묵 ${olderMeta.pauseCount || 0}회 (${Number(olderMeta.pauseTotalSec || 0).toFixed(1)}s) / 자가평가 ${ratingEmoji(olderMeta.rating)}${olderMeta.memo ? ` / 메모: ${olderMeta.memo}` : ""}`,
+      `2️⃣ ${newLbl} 답변 파일: ${newerMeta.fileName}`,
+      `   - 기록: ${Number(newerMeta.durationSec || 0).toFixed(1)}초 발화 / 3초+ 침묵 ${newerMeta.pauseCount || 0}회 (${Number(newerMeta.pauseTotalSec || 0).toFixed(1)}s) / 자가평가 ${ratingEmoji(newerMeta.rating)}${newerMeta.memo ? ` / 메모: ${newerMeta.memo}` : ""}`,
+      ``,
+      `[요청 사항]`,
+      `1. 🗣️ 두 답변 각각의 영어 전사(STT): [${oldLbl}]와 [${newLbl}]에서 내가 말한 영어 문장을 각각 그대로 받아적어 줘.`,
+      `2. 📈 성장 & 개선 분석: 이전 답변과 비교해 유창성, 시제·문법 정확도, 표현력, 침묵 감소 측면에서 구체적으로 무엇이 얼마나 좋아졌는지 분석해 줘.`,
+      `3. 🛠️ 최신 답변에서 여전히 보완할 점: [${newLbl}] 답변에서 아직 남아 있는 문법·시제 실수나 어색한 표현을 [내 표현 → 자연스러운 원어민 표현]으로 짚어줘.`,
+      `4. ✨ 최종 완성형 IH~AL 스크립트: 내가 [${newLbl}]에서 말한 스토리와 의도를 그대로 살려서 실전에서 바로 IH~AL을 받을 수 있는 구어체 모범 스크립트로 완성해 줘!`
+    ].join("\n");
+  }
+
+  async function ensureWavItem(item) {
+    if (!item || item.ext === ".wav") return item;
+    try {
+      const origBlob = await ComboStorage.getRecordingBlob(item);
+      if (origBlob) {
+        const wavBlob = await AudioBooth.convertBlobToWav(origBlob);
+        return await ComboStorage.upgradeRecordingToWav(item, wavBlob);
+      }
+    } catch (_) {}
+    return item;
+  }
+
+  async function prepareCompareForGemini(olderItem, newerItem, olderNo = null, newerNo = null, fromArchive = false) {
+    if (!olderItem || !newerItem) return;
+    const srv = ComboStorage.getServerState();
+
+    if (olderItem.ext !== ".wav" || newerItem.ext !== ".wav") {
+      showToast("🔄 비교할 두 녹음을 Gemini 호환 WAV 포맷으로 확인·변환 중...");
+    }
+
+    const upOlder = await ensureWavItem(olderItem);
+    const upNewer = await ensureWavItem(newerItem);
+    await refreshRecordingsState();
+    if (fromArchive) renderArchiveView();
+
+    const promptText = buildGeminiComparePrompt(upOlder, upNewer, olderNo, newerNo);
+    await copyTextToClipboard(promptText);
+
+    if (!srv.connected) {
+      const blob1 = await ComboStorage.getRecordingBlob(upOlder);
+      const blob2 = await ComboStorage.getRecordingBlob(upNewer);
+      if (blob1 && blob2 && typeof File !== "undefined") {
+        const f1 = new File([blob1], upOlder.fileName || "attempt_prev.wav", { type: "audio/wav" });
+        const f2 = new File([blob2], upNewer.fileName || "attempt_latest.wav", { type: "audio/wav" });
+        if (
+          navigator.canShare &&
+          navigator.share &&
+          /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) &&
+          navigator.canShare({ files: [f1, f2] })
+        ) {
+          showToast("📋 비교 프롬프트 복사 완료! 공유 창에서 두 WAV 파일을 Gemini로 전달하세요.");
+          try {
+            await navigator.share({ files: [f1, f2], title: "OPIc 이전 vs 최신 답변 비교" });
+            return;
+          } catch (_) {
+            return;
+          }
+        }
+        triggerBlobDownload(blob1, f1.name);
+        setTimeout(() => triggerBlobDownload(blob2, f2.name), 350);
+      }
+      showToast("📋 비교 프롬프트 복사 + 두 WAV 다운로드 완료! Gemini에 두 파일을 함께 첨부하세요.");
+      return;
+    }
+
+    showToast(
+      `📋 비교 프롬프트 복사 완료! 저장 폴더에서 두 .wav 파일(${upOlder.fileName}, ${upNewer.fileName})을 Gemini에 함께 첨부 후 Ctrl+V 하세요.`
+    );
   }
 
   async function prepareItemForGemini(item, fromArchive = false) {
@@ -1341,6 +1805,30 @@
       await prepareItemForGemini(state.currentSavedMeta, false);
     });
 
+    $("copyGeminiCompareBtn").addEventListener("click", async () => {
+      if (!state.compareTargetOlder || !state.currentSavedMeta) {
+        showToast("비교할 이전 녹음 기록이 없습니다.");
+        return;
+      }
+      const typedMemo = $("postMemoInput").value.trim();
+      if (typedMemo && typedMemo !== state.currentSavedMeta.memo) {
+        const up = await ComboStorage.updateRecordingMeta(state.currentSavedMeta.id, { memo: typedMemo });
+        if (up) state.currentSavedMeta = up;
+      }
+      const sameQ = state.recordings
+        .filter((r) => r.questionId === state.currentSavedMeta.questionId)
+        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+      const olderIdx = sameQ.findIndex((r) => r.id === state.compareTargetOlder.id);
+      const newerIdx = sameQ.findIndex((r) => r.id === state.currentSavedMeta.id);
+      await prepareCompareForGemini(
+        state.compareTargetOlder,
+        state.currentSavedMeta,
+        olderIdx >= 0 ? olderIdx + 1 : null,
+        newerIdx >= 0 ? newerIdx + 1 : null,
+        false
+      );
+    });
+
     $("copyGeminiComboBtn").addEventListener("click", async () => {
       const hasAny = Object.keys(state.sessionResults).length > 0;
       if (!hasAny) {
@@ -1424,7 +1912,15 @@
       advanceToNextQuestionOrSummary();
     });
 
-    // Archive Filters & Bulk Actions
+    // Archive View Mode & Filters
+    document.querySelectorAll("#archiveViewModeBtns .vm-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.archiveViewMode = btn.dataset.vmode;
+        savePrefs();
+        renderArchiveView();
+      });
+    });
+
     document.querySelectorAll("#archiveRatingPills .rf-pill").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.archiveRatingFilter = btn.dataset.rf;
@@ -1452,7 +1948,7 @@
     });
 
     $("exportZipBtn").addEventListener("click", async () => {
-      const items = getFilteredArchiveItems();
+      const items = getVisibleArchiveRecordings();
       if (items.length === 0) {
         showToast("백업할 녹음 항목이 없습니다.");
         return;
