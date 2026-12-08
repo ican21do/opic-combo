@@ -98,11 +98,12 @@
     return chosen.map((q) => ({ ...q, blockTitle: blockLabel }));
   }
 
-  function buildRoleplayChain(topicId, allQuestions, blockTitlePrefix) {
+  function buildRoleplayChain(topicId, allQuestions, blockTitlePrefix, statsMap, useWeighting) {
     const rpQs = allQuestions.filter((q) => q.category === "roleplay" && q.topicId === topicId);
-    const q11 = weightedPickOne(rpQs.filter((q) => q.slot === "rp11"), () => 1);
-    const q12 = weightedPickOne(rpQs.filter((q) => q.slot === "rp12"), () => 1);
-    const q13 = weightedPickOne(rpQs.filter((q) => q.slot === "rp13"), () => 1);
+    const wFn = (q) => getQuestionWeight(q.id, statsMap, useWeighting);
+    const q11 = weightedPickOne(rpQs.filter((q) => q.slot === "rp11"), wFn);
+    const q12 = weightedPickOne(rpQs.filter((q) => q.slot === "rp12"), wFn);
+    const q13 = weightedPickOne(rpQs.filter((q) => q.slot === "rp13"), wFn);
     const seq = [q11, q12, q13].filter(Boolean);
     const label = seq[0]
       ? `${blockTitlePrefix || "롤플레이 11~13"} · ${seq[0].topicIcon} ${seq[0].topicKo}`
@@ -110,10 +111,11 @@
     return seq.map((q) => ({ ...q, blockTitle: label }));
   }
 
-  function buildIssuePair(topicId, allQuestions, blockTitlePrefix) {
+  function buildIssuePair(topicId, allQuestions, blockTitlePrefix, statsMap, useWeighting) {
     const issQs = allQuestions.filter((q) => q.category === "issue" && q.topicId === topicId);
-    const q14 = weightedPickOne(issQs.filter((q) => q.slot === "adv14"), () => 1);
-    const q15 = weightedPickOne(issQs.filter((q) => q.slot === "adv15"), () => 1);
+    const wFn = (q) => getQuestionWeight(q.id, statsMap, useWeighting);
+    const q14 = weightedPickOne(issQs.filter((q) => q.slot === "adv14"), wFn);
+    const q15 = weightedPickOne(issQs.filter((q) => q.slot === "adv15"), wFn);
     const seq = [q14, q15].filter(Boolean);
     const label = seq[0]
       ? `${blockTitlePrefix || "어드밴스 14~15"} · ${seq[0].topicIcon} ${seq[0].topicKo}`
@@ -186,7 +188,7 @@
           : weightedPickOne(roleplayIds, (tid) =>
               computeTopicWeight(tid, allQuestions, statsMap, useWeighting, true)
             );
-      const seq = buildRoleplayChain(chosenTopic, allQuestions, "롤플레이 3콤보");
+      const seq = buildRoleplayChain(chosenTopic, allQuestions, "롤플레이 3콤보", statsMap, useWeighting);
       return finalizeDeck(seq, "roleplay_3", "롤플레이 11~13 실전 콤보");
     }
 
@@ -198,7 +200,7 @@
           : weightedPickOne(issueIds, (tid) =>
               computeTopicWeight(tid, allQuestions, statsMap, useWeighting, true)
             );
-      const seq = buildIssuePair(chosenTopic, allQuestions, "어드밴스 2콤보");
+      const seq = buildIssuePair(chosenTopic, allQuestions, "어드밴스 2콤보", statsMap, useWeighting);
       return finalizeDeck(seq, "issue_2", "어드밴스·이슈 14~15 실전 페어");
     }
 
@@ -241,9 +243,24 @@
       if (q1) deck.push({ ...q1, blockTitle: "Q1 · 오픽 인터뷰 시작 (자기소개)" });
 
       // Q2~Q4 & Q5~Q7: Two distinct Survey 3-Combos
-      const surveyTwo = weightedPickDistinct(activeSurveyIds, 2, (tid) =>
+      // Authentic OPIc rule: avoid picking BOTH residence topics (housing + neighborhood) together if leisure/hobby/travel survey topics exist
+      const residenceSet = new Set(["housing", "neighborhood"]);
+      let surveyTwo = weightedPickDistinct(activeSurveyIds, 2, (tid) =>
         computeTopicWeight(tid, allQuestions, statsMap, useWeighting, false)
       );
+      if (
+        surveyTwo.length === 2 &&
+        residenceSet.has(surveyTwo[0]) &&
+        residenceSet.has(surveyTwo[1])
+      ) {
+        const nonResPool = activeSurveyIds.filter((id) => !residenceSet.has(id));
+        if (nonResPool.length > 0) {
+          const replacement = weightedPickOne(nonResPool, (tid) =>
+            computeTopicWeight(tid, allQuestions, statsMap, useWeighting, false)
+          );
+          if (replacement) surveyTwo[1] = replacement;
+        }
+      }
       if (surveyTwo[0]) {
         deck.push(
           ...buildTopicThreeCombo(surveyTwo[0], allQuestions, statsMap, useWeighting, "Q2~Q4 서베이 #1")
@@ -282,7 +299,7 @@
         computeTopicWeight(tid, allQuestions, statsMap, useWeighting, true)
       );
       if (rpTopic) {
-        deck.push(...buildRoleplayChain(rpTopic, allQuestions, "Q11~Q13 롤플레이"));
+        deck.push(...buildRoleplayChain(rpTopic, allQuestions, "Q11~Q13 롤플레이", statsMap, useWeighting));
       }
 
       // Q14~Q15: Issue / Advanced Pair
@@ -290,7 +307,7 @@
         computeTopicWeight(tid, allQuestions, statsMap, useWeighting, true)
       );
       if (issTopic) {
-        deck.push(...buildIssuePair(issTopic, allQuestions, "Q14~Q15 어드밴스 이슈"));
+        deck.push(...buildIssuePair(issTopic, allQuestions, "Q14~Q15 어드밴스 이슈", statsMap, useWeighting));
       }
 
       return finalizeDeck(deck, "full_mock_15", "실전 15문항 풀 모의고사 (난이도 5~6)");
@@ -302,14 +319,14 @@
       // Check if user selected a roleplay or issue topic directly
       if (roleplayIds.includes(specificTopicId)) {
         return finalizeDeck(
-          buildRoleplayChain(specificTopicId, allQuestions, "롤플레이 3콤보"),
+          buildRoleplayChain(specificTopicId, allQuestions, "롤플레이 3콤보", statsMap, useWeighting),
           "roleplay_3",
           "롤플레이 지정 콤보"
         );
       }
       if (issueIds.includes(specificTopicId)) {
         return finalizeDeck(
-          buildIssuePair(specificTopicId, allQuestions, "어드밴스 2콤보"),
+          buildIssuePair(specificTopicId, allQuestions, "어드밴스 2콤보", statsMap, useWeighting),
           "issue_2",
           "어드밴스 지정 페어"
         );

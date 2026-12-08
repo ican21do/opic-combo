@@ -14,7 +14,9 @@
     autoRecord: false,
     weightedMode: true,
     ttsRate: 0.8,
-    selectedSurveyTopics: OPIC_DB.TOPICS.filter((t) => t.category === "survey").map((t) => t.id),
+    selectedSurveyTopics: OPIC_DB.TOPICS.filter(
+      (t) => t.category === "survey" && t.defaultSelected !== false
+    ).map((t) => t.id),
 
     // Active Combo Deck
     deck: [],
@@ -68,7 +70,13 @@
       if (typeof raw.weightedMode === "boolean") state.weightedMode = raw.weightedMode;
       if (raw.ttsRateSchema === 2 && raw.ttsRate) state.ttsRate = Number(raw.ttsRate) || 0.8;
       if (Array.isArray(raw.selectedSurveyTopics) && raw.selectedSurveyTopics.length > 0) {
-        state.selectedSurveyTopics = raw.selectedSurveyTopics;
+        const validSurveySet = new Set(
+          OPIC_DB.TOPICS.filter((t) => t.category === "survey").map((t) => t.id)
+        );
+        const cleaned = raw.selectedSurveyTopics.filter((id) => validSurveySet.has(id));
+        if (cleaned.length > 0) {
+          state.selectedSurveyTopics = cleaned;
+        }
       }
       if (raw.archiveSpeed) state.archiveSpeed = Number(raw.archiveSpeed) || 1.25;
       if (raw.archiveViewMode === "grouped" || raw.archiveViewMode === "timeline") {
@@ -177,10 +185,10 @@
     const customSel = $("customQTopic");
 
     const groups = [
-      { label: "선택 서베이 (12종)", cat: "survey" },
-      { label: "빈출 돌발 (10종)", cat: "unexpected" },
-      { label: "롤플레이 11~13 (8세트)", cat: "roleplay" },
-      { label: "어드밴스 이슈 14~15 (6세트)", cat: "issue" }
+      { prefix: "선택 서베이", unit: "종", cat: "survey" },
+      { prefix: "빈출 돌발", unit: "종", cat: "unexpected" },
+      { prefix: "롤플레이 11~13", unit: "세트", cat: "roleplay" },
+      { prefix: "어드밴스 14~15", unit: "세트", cat: "issue" }
     ];
 
     specSel.innerHTML = "";
@@ -190,10 +198,11 @@
 
     for (const g of groups) {
       const topics = OPIC_DB.TOPICS.filter((t) => t.category === g.cat);
+      const groupLabel = `${g.prefix} (${topics.length}${g.unit})`;
       const og1 = document.createElement("optgroup");
-      og1.label = g.label;
+      og1.label = groupLabel;
       const og2 = document.createElement("optgroup");
-      og2.label = g.label;
+      og2.label = groupLabel;
 
       topics.forEach((t) => {
         const opt = `<option value="${t.id}">${t.icon} ${t.ko}</option>`;
@@ -894,7 +903,7 @@
         return false;
       }
       if (qLower) {
-        const hay = `${r.topicKo || ""} ${r.promptEn || ""} ${r.promptKo || ""} ${r.memo || ""} ${r.fileName || ""}`.toLowerCase();
+        const hay = `${r.questionId || ""} ${r.topicKo || ""} ${r.promptEn || ""} ${r.promptKo || ""} ${r.memo || ""} ${r.fileName || ""}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
@@ -935,7 +944,7 @@
       }
       if (qLower) {
         const anyMatch = attemptsAsc.some((it) => {
-          const hay = `${it.topicKo || ""} ${it.promptEn || ""} ${it.promptKo || ""} ${it.memo || ""} ${it.fileName || ""}`.toLowerCase();
+          const hay = `${it.questionId || ""} ${it.topicKo || ""} ${it.promptEn || ""} ${it.promptKo || ""} ${it.memo || ""} ${it.fileName || ""}`.toLowerCase();
           return hay.includes(qLower);
         });
         if (!anyMatch) continue;
@@ -1445,7 +1454,7 @@
           state.archiveViewMode = "grouped";
           state.archiveRatingFilter = "all";
           state.archiveTopicFilter = "all";
-          state.archiveSearch = q.promptEn.slice(0, 36);
+          state.archiveSearch = q.id;
           $("archiveSearchInput").value = state.archiveSearch;
           document.querySelectorAll("#archiveRatingPills .rf-pill").forEach((b) =>
             b.classList.toggle("active", b.dataset.rf === "all")
